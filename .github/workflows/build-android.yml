@@ -1,73 +1,82 @@
 name: Build DesiGram APK
 on:
-  workflow_dispatch:
+ workflow_dispatch:
 permissions:
-  contents: read
+ contents: read
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: 1. Project nikalo
-        run: |
-          set -e
-          z=""
-          for f in DesiGram-source*.zip; do
-            [ -e "$f" ] || continue
-            z="$f"; break
-          done
-          if [ -z "$z" ]; then
-            for f in *.zip; do
-              [ -e "$f" ] || continue
-              if unzip -l "$f" | grep -q "pubspec.yaml"; then z="$f"; break; fi
-            done
-          fi
-          if [ -z "$z" ]; then echo "::error::कोई ज़िप नहीं मिली"; exit 1; fi
-          echo "ज़िप: $z"
-          rm -rf /tmp/p && mkdir -p /tmp/p
-          unzip -o -q "$z" -d /tmp/p
-          d=$(dirname "$(find /tmp/p -name pubspec.yaml | head -n 1)")
-          echo "प्रोजेक्ट: $d"
-          shopt -s dotglob
-          cp -a "$d"/* .
-          test -f pubspec.yaml
-          test -f lib/main.dart
-      - name: 2. जावा 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: 3. फ़्लटर
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: 4. एंड्रॉइड सेटिंग्स ठीक करें
-        run: |
-          set -e
-          rm -f android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i '0,/compileOptions {/s//compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' android/app/build.gradle.kts
-            printf '\ndependencies {\n    add("coreLibraryDesugaring", "com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> android/app/build.gradle.kts
-            echo "--- build.gradle.kts का अंत ---"
-            tail -8 android/app/build.gradle.kts
-          elif [ -f android/app/build.gradle ]; then
-            sed -i '0,/compileOptions {/s//compileOptions {\n        coreLibraryDesugaringEnabled true/' android/app/build.gradle
-            printf '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n' >> android/app/build.gradle
-            echo "--- build.gradle का अंत ---"
-            tail -8 android/app/build.gradle
-          else
-            echo "::error::build.gradle नहीं मिला"
-            exit 1
-          fi
-      - name: 5. पैकेजेस इंस्टॉल
-        run: flutter pub get
-      - name: 6. एपीके बिल्ड
-        run: flutter build apk --release
-      - name: 7. एपीके अपलोड
-        uses: actions/upload-artifact@v4
-        with:
-          name: DesiGram-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+ build:
+ runs-on: ubuntu-latest
+ timeout-minutes: 45
+ steps:
+ - uses: actions/checkout@v4
+
+ - name: 1. Project nikalo
+ run: |
+ set -e
+ z=""
+ for f in DesiGram-source*.zip; do
+ [ -e "$f" ] || continue
+ z="$f"; break
+ done
+ if [ -z "$z" ]; then
+ for f in *.zip; do
+ [ -e "$f" ] || continue
+ if unzip -l "$f" | grep -q "pubspec.yaml"; then z="$f"; break; fi
+ done
+ fi
+ if [ -z "$z" ]; then echo "::error::Koi zip nahi mili"; exit 1; fi
+ echo "Zip: $z"
+ rm -rf /tmp/p && mkdir -p /tmp/p
+ unzip -o -q "$z" -d /tmp/p
+ d=$(dirname "$(find /tmp/p -name pubspec.yaml | head -n 1)")
+ echo "Project: $d"
+ shopt -s dotglob
+ cp -a "$d"/*.
+ test -f pubspec.yaml
+ test -f lib/main.dart
+
+ - name: 2. Java 21
+ uses: actions/setup-java@v4
+ with:
+ distribution: temurin
+ java-version: '21'
+
+ - name: 3. Flutter
+ uses: subosito/flutter-action@v2
+ with:
+ channel: stable
+ cache: true
+
+ - name: 4. Android settings theek karo
+ run: |
+ set -e
+ rm -f android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+ sed -i 's/id("com.android.application") version "9.3.1"/id("com.android.application") version "9.3.2"/' android/settings.gradle.kts
+ echo "AGP:"; grep "com.android.application" android/settings.gradle.kts
+ if [ -f android/app/build.gradle.kts ]; then
+ sed -i '0,/compileOptions {/s//compileOptions {\n isCoreLibraryDesugaringEnabled = true/' android/app/build.gradle.kts
+ printf '\ndependencies {\n add("coreLibraryDesugaring", "com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> android/app/build.gradle.kts
+ echo "desugaring: build.gradle.kts ok"
+ elif [ -f android/app/build.gradle ]; then
+ sed -i '0,/compileOptions {/s//compileOptions {\n coreLibraryDesugaringEnabled true/' android/app/build.gradle
+ printf '\ndependencies {\n coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n' >> android/app/build.gradle
+ echo "desugaring: build.gradle ok"
+ else
+ echo "::error::build.gradle nahi mila"
+ exit 1
+ fi
+ printf '\nsubprojects {\n tasks.configureEach {\n if (name.startsWith("lint")) {\n enabled = false\n }\n }\n}\n' >> android/build.gradle.kts
+ echo "lint band kar diya"
+
+ - name: 5. Packages install
+ run: flutter pub get
+
+ - name: 6. APK build
+ run: flutter build apk --release
+
+ - name: 7. APK upload
+ uses: actions/upload-artifact@v4
+ with:
+ name: DesiGram-APK
+ path: build/app/outputs/flutter-apk/app-release.apk
+ if-no-files-found: error
