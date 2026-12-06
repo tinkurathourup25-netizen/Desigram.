@@ -6,36 +6,65 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - name: Project nikalo
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Project nikalo zip se
         run: |
+          set -e
           z=""
-          for f in *.zip; do
+          for f in DesiGram-source*.zip; do
             [ -e "$f" ] || continue
-            if unzip -l "$f" | grep -q "pubspec.yaml"; then z="$f"; break; fi
+            z="$f"; break
           done
-          [ -z "$z" ] && { echo "::error::Koi project zip nahi mili"; exit 1; }
-          echo "Zip: $z"
+          if [ -z "$z" ]; then
+            for f in *.zip; do
+              [ -e "$f" ] || continue
+              if unzip -l "$f" | grep -q "pubspec.yaml"; then z="$f"; break; fi
+            done
+          fi
+          if [ -z "$z" ]; then echo "::error::कोई zip नहीं मिली"; exit 1; fi
+          echo "Zip मिली: $z"
+          rm -rf /tmp/p && mkdir -p /tmp/p
           unzip -o -q "$z" -d /tmp/p
-          d=$(dirname $(find /tmp/p -name pubspec.yaml | head -1))
-          echo "Project: $d"
+          d=$(dirname "$(find /tmp/p -name pubspec.yaml | head -n 1)")
+          echo "Project root: $d"
           shopt -s dotglob
           cp -a "$d"/* .
           test -f pubspec.yaml
           test -f lib/main.dart
-      - uses: actions/setup-java@v4
+          echo "--- pubspec.yaml ---"
+          cat pubspec.yaml
+      - name: Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+      - name: Flutter setup
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - run: flutter pub get
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
+      - name: Android folder check
+        run: |
+          if [ ! -f android/gradlew ]; then
+            echo "android फोल्डर अधूरा है, फिर से बना रहे हैं"
+            flutter create --platforms=android --org in.desigram --project-name desigram .
+          fi
+      - name: Desugaring patch
+        run: |
+          if grep -q "flutter_local_notifications" pubspec.yaml; then
+            echo "पुराना प्रोजेक्ट मिला, desugaring ऑन कर रहे हैं"
+            printf '\nandroid {\n    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n    }\n}\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> android/app/build.gradle.kts
+          fi
+      - name: Packages install
+        run: flutter pub get
+      - name: APK build
+        run: flutter build apk --release
+      - name: APK upload
+        uses: actions/upload-artifact@v4
         with:
           name: DesiGram-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
