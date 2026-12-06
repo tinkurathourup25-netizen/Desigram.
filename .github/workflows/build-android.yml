@@ -1,0 +1,41 @@
+name: Build DesiGram APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project nikalo
+        run: |
+          z=""
+          for f in *.zip; do
+            [ -e "$f" ] || continue
+            if unzip -l "$f" | grep -q "pubspec.yaml"; then z="$f"; break; fi
+          done
+          [ -z "$z" ] && { echo "::error::Koi project zip nahi mili"; exit 1; }
+          echo "Zip: $z"
+          unzip -o -q "$z" -d /tmp/p
+          d=$(dirname $(find /tmp/p -name pubspec.yaml | head -1))
+          echo "Project: $d"
+          shopt -s dotglob
+          cp -a "$d"/* .
+          test -f pubspec.yaml
+          test -f lib/main.dart
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesiGram-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
