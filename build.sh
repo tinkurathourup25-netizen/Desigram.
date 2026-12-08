@@ -51,6 +51,13 @@ done
 echo "table ids set:"
 grep -c "Table = '[a-z_]*';" lib/config/app_config.dart
 
+if [ -n "$GROQ_API_KEY" ]; then
+  sed -i "s|static const String groqKey = '';|static const String groqKey = '$GROQ_API_KEY';|" lib/config/app_config.dart
+  echo "groq key set"
+else
+  echo "no groq key, free AI only"
+fi
+
 KEY="$APPWRITE_API_KEY"
 if [ -n "$KEY" ]; then
   EP="https://fra.cloud.appwrite.io/v1"
